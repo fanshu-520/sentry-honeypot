@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+cd /opt/ssh-sentry
+exec /usr/sbin/sshd -D -e -f /opt/ssh-sentry/active.conf 2> >(/usr/bin/setpriv --reuid=sentryweb --regid=sentryweb --clear-groups /usr/bin/python3 -I -u stamp.py >>/var/log/ssh-sentry/events.log)

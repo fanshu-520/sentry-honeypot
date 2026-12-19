@@ -1,0 +1,5 @@
+[Unit]
+Description=Rotate decoy events
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/logrotate -s /var/log/ssh-sentry/rotate.state /opt/ssh-sentry/rotate.conf

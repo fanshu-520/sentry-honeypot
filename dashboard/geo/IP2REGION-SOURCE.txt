@@ -1,0 +1,5 @@
+Derived China-only IP ranges from the public ip2region IPv4 and IPv6 source tables.
+Pinned commit: 5d332dc7febf9800358ad8e3490903fdd573cc11 (2026-12-17)
+https://github.com/lionsoul2014/ip2region/tree/5d332dc7febf9800358ad8e3490903fdd573cc11/data
+See IP2REGION-LICENSE.md. ISP labels and non-China ranges were not imported.
+Some province aliases normalized. Dashboard points are approximate province label points.

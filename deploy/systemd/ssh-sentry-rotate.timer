@@ -1,0 +1,8 @@
+[Unit]
+Description=Check size of SSH decoy logs
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=15s
+[Install]
+WantedBy=timers.target

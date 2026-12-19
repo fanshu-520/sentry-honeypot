@@ -1,0 +1,10 @@
+[Unit]
+Description=Passive TCP honeypot sockets
+[Socket]
+ListenStream=0.0.0.0:23
+ListenStream=0.0.0.0:3389
+ListenStream=0.0.0.0:6379
+Accept=no
+Backlog=64
+[Install]
+WantedBy=sockets.target

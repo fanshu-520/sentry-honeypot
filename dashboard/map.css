@@ -1,0 +1,76 @@
+.sg-map {
+  --sg-teal: #27ebc1;
+  --sg-gold: #ffb853;
+  min-height: 224px;
+  color: #c3d6e7;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(ellipse closest-side, #112a3d, #0b1725 115%);
+}
+.sg-map .sg-view { position:relative; flex:1; min-height:0; }
+.sg-map .sg-svg {
+  position:absolute; inset:0; width:100%; height:100%; display:block;
+  user-select:none; touch-action:none; cursor:grab;
+}
+.sg-map .sg-grid path { fill:none; stroke:#29445b; stroke-width:.6; stroke-opacity:.46; vector-effect:non-scaling-stroke; }
+.sg-map .sg-land path {
+  fill:#253e54; stroke:#4a6578; stroke-width:.55; vector-effect:non-scaling-stroke;
+  stroke-linejoin:round; transition:fill .18s,stroke .18s;
+}
+.sg-map path.sg-source { fill:#285465; stroke:#43757e; cursor:pointer; }
+.sg-map path.sg-current,.sg-map path.sg-over.sg-source { fill:#246d76; stroke:#41c4b1; stroke-width:1; }
+.sg-map .sg-dot { color:var(--sg-teal); cursor:pointer; outline:none; }
+.sg-map .sg-auth { color:var(--sg-gold); }
+.sg-map .sg-hit { fill:transparent; }
+.sg-map .sg-wave { fill:none; stroke:currentColor; stroke-width:1; stroke-opacity:.5; }
+.sg-map .sg-top .sg-wave { animation:sg-wave 3.1s ease-out infinite; }
+.sg-map .sg-aura { fill:currentColor; fill-opacity:.2; }
+.sg-map .sg-core { fill:currentColor; stroke:#0c2133; stroke-width:1.2; }
+.sg-map .sg-pin { fill:#fcfffd; }
+.sg-label{display:none;fill:#e0f4ff;stroke:#0b1928;stroke-width:3px;stroke-linejoin:round;paint-order:stroke;pointer-events:none;font-size:11px}
+.sg-map:not(.china-mode) .sg-label{display:none!important}
+.sg-focus .sg-label{fill:#ffda91}
+.sg-map .sg-focus .sg-aura,.sg-map .sg-dot:focus-visible .sg-aura { stroke:white; stroke-width:1.4; }
+.sg-map .sg-dim { opacity:.42; }
+.sg-map .sg-moving,.sg-map .sg-moving * { cursor:grabbing!important; }
+@keyframes sg-wave { from {transform:scale(.94); stroke-opacity:.7;} to {transform:scale(2.1);stroke-opacity:0;} }
+@media(prefers-reduced-motion:reduce){.sg-map .sg-top .sg-wave {animation:none;}}
+.sg-map .sg-tools {
+  position:absolute; right:12px; top:12px; background:#0a1928ed;
+  border:1px solid #30465b; overflow:hidden; border-radius:8px;
+  box-shadow:0 3px 10px #01091126;
+}
+.sg-map .sg-tools button {
+  appearance:none; color:#c5d6e6; background:none; border:0; padding:0; cursor:pointer;
+  display:grid; place-items:center; margin:0; height:30px; width:30px; min-width:0; border-radius:0;
+}
+.sg-map .sg-tools button+button { border-top:1px solid #294056; }
+.sg-map .sg-tools button:enabled:hover { background:#20354a; color:white; }
+.sg-map .sg-tools button:disabled { opacity:.35;cursor:default; }
+.sg-map .sg-tools svg { width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round; }
+.sg-map .sg-tools button:focus-visible,.sg-map .sg-svg:focus-visible {outline:2px solid #45cfba;outline-offset:-2px;}
+.sg-map .sg-tip, .sg-map .sg-state {
+  position:absolute; border:1px solid #34536b; border-radius:8px; padding:9px 12px;
+  line-height:1.7; font-size:12px; color:#aec4d4; background:#061522f5;
+  pointer-events:none; box-shadow:0 4px 14px #030c1660;
+}
+.sg-map .sg-tip strong { color:#eff9ff; font-size:13px; font-weight:600; }
+.sg-map .sg-state { bottom:8px; left:50%; transform:translateX(-50%); white-space:nowrap; }
+.sg-map .sg-key {
+  display:flex; flex-wrap:wrap; align-items:center; padding:3px 16px 12px;
+  font-size:11px; color:#9db2c6; gap:7px 15px; line-height:1.5;
+}
+.sg-map .sg-key span { display:flex; align-items:center; gap:6px; }
+.sg-map .sg-key span:nth-child(-n+2):before {
+  content:""; width:7px;height:7px; border-radius:50%; background:var(--sg-teal);
+}
+.sg-map .sg-key span:nth-child(2):before { background:var(--sg-gold); }
+.sg-map .sg-key small { margin-left:auto; font-size:10px; color:#8399ac; }
+@media(max-width:640px){
+  .sg-map .sg-tools { display:flex; right:8px; top:5px; }
+  .sg-map .sg-tools button+button { border-top:0; border-left:1px solid #294056; }
+  .sg-map .sg-key { padding:3px 8px 10px; gap:5px 10px; }
+  .sg-map .sg-key span:nth-child(3) { display:none; }
+}

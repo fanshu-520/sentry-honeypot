@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><title>蜜罐观测台</title>
+<link rel="stylesheet" href="/ui.css"><link rel="stylesheet" href="/map.css">
+<script defer src="/map.js"></script><script defer src="/ui.js"></script>
+</head>
+<body>
+<header><div class="wrap nav">
+<div class="brand"><svg width="35" height="38" viewBox="0 0 36 40" fill="none" aria-hidden="true"><g stroke="#47e3c4" stroke-width="2.35" stroke-linejoin="round"><path d="M18 2 34 11V29L18 38 2 29V11Z"/><path d="M9 15 18 10 27 15V25L18 30 9 25Z" opacity=".5"/><path d="M2 11 18 20 34 11M18 38V20"/></g><circle cx="18" cy="20" r="3.5" fill="#7cf9d9"/></svg>蜜罐观测台<span>TCP</span></div>
+<nav><a href="#overview" class="active">监测总览</a><a href="#events">事件日志</a></nav>
+<div class="right"><div id="health"><i></i><span>连接中</span></div><button class="icon" id="mask" title="隐藏 IP 地址" aria-label="隐藏 IP 地址" data-icon="eye"></button><button class="icon" id="help" title="统计说明" aria-label="统计说明" data-icon="info"></button></div>
+</div></header>
+<main class="wrap" id="overview">
+<div class="toolbar"><div class="titles"><h1>连接态势</h1><span class="sync" id="sync" aria-live="polite">正在读取日志</span></div>
+<div class="actions"><div class="switch" id="range"><button data-s="3600">1 小时</button><button data-s="21600">6 小时</button><button data-s="86400" class="chosen">24 小时</button></div>
+<button class="btn" id="pause" data-icon="pause">自动刷新</button><button class="icon btn" id="refresh" title="立即刷新" aria-label="立即刷新" data-icon="refresh"></button></div></div>
+<div id="warn" role="alert" hidden></div>
+<div id="filter" hidden><span></span><button id="clear" data-icon="close">清除地区筛选</button></div>
+<div id="ports" aria-label="按目标端口筛选"></div>
+<section class="metrics" aria-label="当前时段统计">
+<div class="card" style="--color:#45dfc1"><div class="metric"><span data-icon="pulse">连接总数</span><strong id="total">—</strong></div><div id="spark" aria-hidden="true"></div></div>
+<div class="card" style="--color:#77b6ff"><div class="metric"><span data-icon="network">独立来源 IP</span><strong id="sources">—</strong></div><small id="perip"></small></div>
+<div class="card" style="--color:#b2a1fb"><div class="metric"><span data-icon="globe">来源地区</span><strong id="areas">—</strong></div><small id="located"></small></div>
+<div class="card" style="--color:#f8b862"><div class="metric"><span data-icon="key">登录尝试</span><strong id="attempts">—</strong></div><small id="accounts"></small></div>
+</section>
+<div class="grid">
+<section class="card atlas"><div class="panelhead"><div class="switch" id="scope"><button data-area="all" class="chosen">全球分布</button><button data-area="cn">中国省份</button></div><div class="selectbox"><select id="region" aria-label="选择国家、地区或省份"><option value="">全部地区</option></select></div></div>
+<div id="map"></div>
+<div class="mapfoot"><span id="hint">选择地图标记，查看该地区记录</span><span>国内按省 · 境外按国家或地区</span></div></section>
+<div class="column">
+<section class="card ranks"><div class="panelhead"><h2>来源排行</h2><div class="rail" id="modes"><button data-mode="points" class="chosen">地区</button><button data-mode="ips">IP</button><button data-mode="names">用户名</button></div></div>
+<div id="ranking"></div></section>
+<section class="card trend"><div class="panelhead"><h2>连接趋势</h2><div class="legend"><span>仅连接</span><span>登录尝试</span></div></div>
+<div id="plot"></div><div id="axis"></div><div id="readout"></div></section>
+</div></div>
+<section class="card log" id="events">
+<div class="panelhead"><h2 data-icon="logs">事件日志 <span id="n"></span></h2><div class="tools">
+<label class="search" data-icon="search"><input id="search" type="search" placeholder="搜索 IP、省市、用户名" aria-label="搜索 IP、地区、用户名" maxlength="64"></label>
+<select id="type" aria-label="筛选事件类型"><option value="">全部类型</option><option value="auth">登录尝试</option><option value="conn">仅连接</option></select>
+<button id="csv" class="btn" data-icon="download">导出 CSV</button></div></div>
+<div id="info" hidden><span></span><button id="restore" data-icon="close">清除日志筛选</button></div>
+<div class="scroll"><table><thead><tr><th>时间 <small>UTC+8</small></th><th>来源 IP</th><th>来源属地</th><th>来源端口</th><th>目标端口</th><th>尝试用户名</th><th>事件类型</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+<div class="pager"><span id="recordcount"></span><div><button id="prev" aria-label="上一页" data-icon="left"></button><span id="page"></span><button id="next" aria-label="下一页" data-icon="right"></button></div></div>
+</section>
+<footer><span>地理数据仅供参考，无法确定连接者的实际位置。</span><span><a href="https://db-ip.com/" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a> · <a href="https://github.com/lionsoul2014/ip2region" target="_blank" rel="noreferrer">ip2region</a> · <span id="edition"></span> · <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a></span></footer>
+</main>
+<dialog id="dialog"><div class="panelhead"><h2 id="dialogTitle">统计说明</h2><button id="dismiss" class="icon" aria-label="关闭" data-icon="close"></button></div><div id="inside"></div></dialog>
+<template id="docs"><dl>
+<dt>哪些连接会显示？</dt><dd>记录蜜罐接收的非回环连接。22 端口提供拒绝登录的 SSH 服务，23、3389、6379 仅记录 TCP 连接元数据，接入即断开。每秒最多记录 40 次额外端口连接，繁忙时可能少计。端口卡片亮点表示本机监听，数字为当前时段与地区内记录的连接次数。真实 SSH 管理会话不会出现在这里。连接包含正常测试和网络探测，不能仅凭连接次数判断攻击。</dd>
+<dt>如何计算登录尝试？</dt><dd>每条连接如记录到提交的用户名，计为一次登录尝试。蜜罐拒绝所有登录，不保存密码。用户名只显示清理后的前 48 个字符。</dd>
+<dt>地图标记代表什么？</dt><dd>中国 IP 按省级行政区聚合，境外按国家或地区聚合。地图仅显示区域参考点。代理和 VPN 会影响结果。无定位信息的连接仍在日志中。地区排行和全图反映所选范围与端口的分布，选择地区后其余指标随之筛选。</dd>
+<dt>统计范围和隐私</dt><dd>数据每 15 秒刷新。统计最多保留最近 24 小时内 60,000 条连接，受日志轮转影响。事件表的搜索、单个 IP 详情和 CSV 仅覆盖当前范围最近 1,000 条。隐藏 IP 后，页面和导出文件都使用掩码。</dd>
+<dt>地图与数据来源</dt><dd>Natural Earth 地图轮廓仅作统计示意。DB-IP Country Lite 数据按 CC BY 4.0 授权，已转换为本地索引。中国来源在地图和排行按省级统计；城市用于日志、详情、搜索和 CSV。省市数据缺失时使用 DB-IP City Lite 补充，无法确定的部分标为未知。中国省市数据为离线 ip2region 公共数据。<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">查看许可</a></dd>
+</dl></template>
+</body></html>

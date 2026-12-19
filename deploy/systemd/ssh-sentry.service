@@ -1,0 +1,31 @@
+[Unit]
+Description=SSH low-interaction decoy (no logins)
+After=network.target ssh.service
+Wants=ssh.service
+[Service]
+Type=simple
+ExecStartPre=/usr/sbin/sshd -t -f /opt/ssh-sentry/active.conf
+ExecStart=/opt/ssh-sentry/run
+Restart=on-failure
+RestartSec=5
+Environment=TZ=UTC
+PrivateTmp=yes
+ProtectHome=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/log/ssh-sentry
+InaccessiblePaths=-/etc/shadow -/etc/gshadow -/etc/ssh/ssh_host_ed25519_key -/etc/ssh/ssh_host_rsa_key -/etc/ssh/ssh_host_ecdsa_key
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallFilter=~connect
+SystemCallErrorNumber=EPERM
+MemoryMax=160M
+TasksMax=64
+CPUQuota=25%
+LimitCORE=0
+LimitFSIZE=16M
+[Install]
+WantedBy=multi-user.target
