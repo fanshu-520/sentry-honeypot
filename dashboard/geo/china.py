@@ -1,4 +1,4 @@
-"""Offline China-only details. Derived from pinned ip2region public source (see LICENSE)."""
+"""Offline China-only details. See IP2REGION-SOURCE.txt and IP2REGION-LICENSE.md."""
 import bisect
 import gzip
 import ipaddress

@@ -1,10 +1,14 @@
 """Read only socket metadata. Never read from, write to, or retain client sockets."""
 import os,sys,socket,selectors,time
-assert int(os.environ['LISTEN_PID'])==os.getpid() and int(os.environ['LISTEN_FDS'])==3
+if int(os.environ.get('LISTEN_PID','0'))!=os.getpid() or os.environ.get('LISTEN_FDS')!='3':
+    raise RuntimeError('Expected three systemd sockets')
 selector=selectors.DefaultSelector()
+expected={23,3389,6379}
 for fd in (3,4,5):
     s=socket.socket(fileno=fd)
-    assert s.getsockname()[1] in {23,3389,6379}
+    if s.family!=socket.AF_INET or s.getsockname()[1] not in expected:
+        raise RuntimeError('Unexpected systemd socket')
+    expected.remove(s.getsockname()[1])
     s.setblocking(False)
     selector.register(s,selectors.EVENT_READ)
 second=0

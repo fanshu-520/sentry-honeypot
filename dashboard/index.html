@@ -10,7 +10,7 @@
 <header><div class="wrap nav">
 <div class="brand"><svg width="35" height="38" viewBox="0 0 36 40" fill="none" aria-hidden="true"><g stroke="#47e3c4" stroke-width="2.35" stroke-linejoin="round"><path d="M18 2 34 11V29L18 38 2 29V11Z"/><path d="M9 15 18 10 27 15V25L18 30 9 25Z" opacity=".5"/><path d="M2 11 18 20 34 11M18 38V20"/></g><circle cx="18" cy="20" r="3.5" fill="#7cf9d9"/></svg>蜜罐观测台<span>TCP</span></div>
 <nav><a href="#overview" class="active">监测总览</a><a href="#events">事件日志</a></nav>
-<div class="right"><div id="health"><i></i><span>连接中</span></div><button class="icon" id="mask" title="隐藏 IP 地址" aria-label="隐藏 IP 地址" data-icon="eye"></button><button class="icon" id="help" title="统计说明" aria-label="统计说明" data-icon="info"></button></div>
+<div class="right"><div id="health"><i></i><span>连接中</span></div><button class="icon" id="mask" title="显示来源 IP 和用户名" aria-label="显示来源 IP 和用户名" data-icon="blind"></button><button class="icon" id="help" title="统计说明" aria-label="统计说明" data-icon="info"></button></div>
 </div></header>
 <main class="wrap" id="overview">
 <div class="toolbar"><div class="titles"><h1>连接态势</h1><span class="sync" id="sync" aria-live="polite">正在读取日志</span></div>
@@ -37,7 +37,7 @@
 </div></div>
 <section class="card log" id="events">
 <div class="panelhead"><h2 data-icon="logs">事件日志 <span id="n"></span></h2><div class="tools">
-<label class="search" data-icon="search"><input id="search" type="search" placeholder="搜索 IP、省市、用户名" aria-label="搜索 IP、地区、用户名" maxlength="64"></label>
+<label class="search" data-icon="search"><input id="search" type="search" placeholder="搜索别名、省市、端口" aria-label="搜索别名、IP、地区、用户名或端口" autocomplete="off" maxlength="64"></label>
 <select id="type" aria-label="筛选事件类型"><option value="">全部类型</option><option value="auth">登录尝试</option><option value="conn">仅连接</option></select>
 <button id="csv" class="btn" data-icon="download">导出 CSV</button></div></div>
 <div id="info" hidden><span></span><button id="restore" data-icon="close">清除日志筛选</button></div>
@@ -51,7 +51,7 @@
 <dt>哪些连接会显示？</dt><dd>记录蜜罐接收的非回环连接。22 端口提供拒绝登录的 SSH 服务，23、3389、6379 仅记录 TCP 连接元数据，接入即断开。每秒最多记录 40 次额外端口连接，繁忙时可能少计。端口卡片亮点表示本机监听，数字为当前时段与地区内记录的连接次数。真实 SSH 管理会话不会出现在这里。连接包含正常测试和网络探测，不能仅凭连接次数判断攻击。</dd>
 <dt>如何计算登录尝试？</dt><dd>每条连接如记录到提交的用户名，计为一次登录尝试。蜜罐拒绝所有登录，不保存密码。用户名只显示清理后的前 48 个字符。</dd>
 <dt>地图标记代表什么？</dt><dd>中国 IP 按省级行政区聚合，境外按国家或地区聚合。地图仅显示区域参考点。代理和 VPN 会影响结果。无定位信息的连接仍在日志中。地区排行和全图反映所选范围与端口的分布，选择地区后其余指标随之筛选。</dd>
-<dt>统计范围和隐私</dt><dd>数据每 15 秒刷新。统计最多保留最近 24 小时内 60,000 条连接，受日志轮转影响。事件表的搜索、单个 IP 详情和 CSV 仅覆盖当前范围最近 1,000 条。隐藏 IP 后，页面和导出文件都使用掩码。</dd>
+<dt>统计范围和隐私</dt><dd>数据每 15 秒刷新。最多统计 24 小时内的 60,000 条连接，受日志轮转影响。搜索、来源详情和 CSV 仅覆盖当前范围最近 1,000 条。IP 和用户名默认使用临时别名，重启看板服务后更换。点击右上角眼睛图标可切换显示方式。导出沿用当前显示方式，时间、端口和属地仍会保留。</dd>
 <dt>地图与数据来源</dt><dd>Natural Earth 地图轮廓仅作统计示意。DB-IP Country Lite 数据按 CC BY 4.0 授权，已转换为本地索引。中国来源在地图和排行按省级统计；城市用于日志、详情、搜索和 CSV。省市数据缺失时使用 DB-IP City Lite 补充，无法确定的部分标为未知。中国省市数据为离线 ip2region 公共数据。<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">查看许可</a></dd>
 </dl></template>
 </body></html>
