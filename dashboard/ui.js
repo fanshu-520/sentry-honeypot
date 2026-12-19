@@ -29,14 +29,25 @@ function el(tag,cls,text){
 function set(id,txt){$(id).textContent=txt}
 function fill(node,...children){node.replaceChildren(...children)}
 function fraction(n,all){return all?Math.round(n/all*1000)/10+'%':'—'}
-if(/^#[a-f0-9]{64}$/.test(location.hash)){
- sessionStorage.setItem('auth',location.hash.slice(1));history.replaceState(null,'','/');
+async function openSession(){
+ sessionStorage.removeItem('auth');
+ const ticket=/^#open=([0-9a-f]{64})$/.exec(location.hash);
+ if(!ticket){
+  if(/^#[0-9a-f]{64}$/.test(location.hash))history.replaceState(null,'','/');
+  return;
+ }
+ history.replaceState(null,'','/');
+ sessionStorage.removeItem('sentry-session');
+ const res=await fetch('/api/session',{method:'POST',headers:{Authorization:'Bearer '+ticket[1]},redirect:'error',signal:AbortSignal.timeout(12000)});
+ if(!res.ok)throw Error('Session failed');
+ const {value}=await res.json();
+ if(!/^[0-9a-f]{64}$/.test(value))throw Error('Invalid session');
+ sessionStorage.setItem('sentry-session',value);
 }
-let span=86400, selected='', mode='points', paused=false, masked=localStorage.getItem('hideIP')==='1';
+let span=86400, selected='', mode='points', paused=false, masked=true;
 let scope='all', dest=0;
 let data=null, request=0, filtered=[], page=0, bucket=null, exactIP='', exactUser='';
 const map=SentryMap.mount($('map'),select);
-const ipText=ip=>!masked?ip:ip.includes(':')?ip.split(':').slice(0,2).join(':')+':••••':ip.split('.').slice(0,2).join('.')+'.*.*';
 const place=code=>data.points.find(p=>p.code===code)?.name||'未知地区';
 const service={22:'SSH',23:'Telnet',3389:'RDP',6379:'Redis'};
 function address(code,province,city){
@@ -98,7 +109,7 @@ function rank(){
  const total=mode==='points'?data.points.reduce((s,p)=>s+p.count,0):mode==='ips'?data.total:data.attempts;
  if(!list.length){root.append(el('div','empty','当前范围暂无记录'));return}
  list.slice(0,5).forEach(([raw,n,code],i)=>{
-  const name=mode==='ips'?ipText(raw):raw;
+  const name=raw;
   const item=el('button','rankitem'+(code&&selected===code?' active':'')),line=el('div','rankline'),label=el('div','rankname'),numbers=el('div');
   item.title=name+' · '+num(n)+' 次';
   label.append(el('b','',(code&&code.replace(/^CN-/,''))||String(i+1).padStart(2,'0')),el('span',mode==='ips'?'mono':'',name));
@@ -156,17 +167,17 @@ function clearFilters(){
 function logTable(){
  if(!data)return;
  const q=$('search').value.toLowerCase().trim(),type=$('type').value;
- const desc=[exactIP&&ipText(exactIP),exactUser,bucket&&clock(bucket[0])+' – '+clock(bucket[1]),q,type?type==='auth'?'登录尝试':'仅连接':''].filter(Boolean);
+ const desc=[exactIP,exactUser,bucket&&clock(bucket[0])+' – '+clock(bucket[1]),q,type?type==='auth'?'登录尝试':'仅连接':''].filter(Boolean);
  $('info').hidden=!desc.length;$('info').firstElementChild.textContent=desc.join(' · ');
  filtered=data.rows.filter(([ts,ip,port,user,code,province,city,dst])=>
-  (!q||[ipText(ip),user,place(code),code,address(code,province,city),String(dst),service[dst]].some(v=>v.toLowerCase().includes(q)))&&
+  (!q||[ip,user,place(code),code,address(code,province,city),String(dst),service[dst]].some(v=>v.toLowerCase().includes(q)))&&
   (!type||!!user===(type==='auth'))&&(!exactIP||exactIP===ip)&&(!exactUser||exactUser===user)&&
   (!bucket||ts>=bucket[0]&&(ts<bucket[1]||bucket[2]&&ts===bucket[1])));
  const pages=Math.max(1,Math.ceil(filtered.length/10));page=Math.min(Math.max(page,0),pages-1);
  const body=$('list');fill(body);
  for(const [ts,ip,port,user,code,province,city,dst,note] of filtered.slice(page*10,page*10+10)){
   const row=el('tr'),addr=el('td'),chip=el('td'),action=el('td');
-  const link=el('button','ip',ipText(ip)),detail=el('button','detail','详情');
+  const link=el('button','ip',ip),detail=el('button','detail','详情');
   link.onclick=detail.onclick=()=>inspect(ip);
   addr.append(link);chip.append(el('span','tag'+(user?' auth':''),user?'登录尝试':'仅连接'));action.append(detail);
   const loc=el('td','location',address(code,province,city));
@@ -190,7 +201,7 @@ function inspect(ip){
  const list=data.rows.filter(r=>r[1]===ip),names=list.map(r=>r[3]).filter(Boolean);
  if(!list.length)return;
  const dl=el('dl'),code=list[0][4];for(const [title,v] of [
- ['来源 IP',ipText(ip)],['属地',address(code,list[0][5],list[0][6])],['定位说明',list[0][8]||(code.startsWith('CN-')?'离线省市库 · 仅供参考':'离线国家和地区库')],['目标端口',[...new Set(list.map(r=>r[7]))].join('、')],
+ ['来源 IP',ip],['属地',address(code,list[0][5],list[0][6])],['定位说明',list[0][8]||(code.startsWith('CN-')?'离线省市库 · 仅供参考':'离线国家和地区库')],['目标端口',[...new Set(list.map(r=>r[7]))].join('、')],
  ['最近记录中的活动',num(list.length)+' 次连接，'+num(names.length)+' 次登录尝试'],
  ['最早记录 / 最近记录 (UTC+8)',clock(list.at(-1)[0],'date')+' — '+clock(list[0][0],'date')],
  ['尝试用户名',[...new Set(names)].slice(0,20).join('、')||'未记录到用户名']]){
@@ -202,13 +213,14 @@ function inspect(ip){
 
 }
 function csv(){
+ if(!masked&&!confirm('文件将包含来源 IP 和尝试用户名。确认导出原始信息吗？'))return;
  const quote=v=>{
   let s=String(v).replace(/[\r\n]/g,' ');
   if(/^[=+\-@\t]/.test(s))s="'"+s;
   return '"'+s.replaceAll('"','""')+'"';
  };
  const records=[['时间(UTC+8)','来源IP','国家/地区','省级行政区','城市','来源端口','目标端口','尝试用户名','事件类型','定位说明'],
- ...filtered.map(([t,ip,p,u,c,prov,city,dst,note])=>[clock(t,'full'),ipText(ip),c==='CN'||c.startsWith('CN-')?'中国':place(c),prov||'',city||'',p,dst,u,u?'登录尝试':'仅连接',note])];
+ ...filtered.map(([t,ip,p,u,c,prov,city,dst,note])=>[clock(t,'full'),ip,c==='CN'||c.startsWith('CN-')?'中国':place(c),prov||'',city||'',p,dst,u,u?'登录尝试':'仅连接',note])];
  const url=URL.createObjectURL(new Blob(['\uFEFF',records.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=el('a');a.href=url;a.download='sentry-'+data.now+(masked?'-masked':'')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),4000);
 }
@@ -219,8 +231,13 @@ function sync(){
  if(data)set('sync',clock(data.now,'time')+' 更新 · '+(paused?'已暂停':'每 15 秒'));
 }
 function resetMask(){
- const b=$('mask');b.title=masked?'显示 IP 地址':'隐藏 IP 地址';b.setAttribute('aria-label',b.title);
+ const b=$('mask');b.title=masked?'显示来源 IP 和用户名':'隐藏来源 IP 和用户名';b.setAttribute('aria-label',b.title);
+ $('search').placeholder=masked?'搜索别名、省市、端口':'搜索 IP、省市、用户名';
  b.setAttribute('aria-pressed',masked);icon(b,masked?'blind':'eye');
+}
+function clearIdentities(){
+ clearFilters();$('dialog').close();fill($('inside'));
+ if(data){data.rows=[];data.ips=[];data.names=[];rank();logTable();trend()}
 }
 function togglePause(refresh=true){
  paused=!paused;
@@ -231,15 +248,22 @@ function togglePause(refresh=true){
 async function update(){
  const id=++request;
  try{
-  const res=await fetch('/api/'+span+'?scope='+scope+'&dest='+dest+(selected?'&country='+selected:''),{headers:{Authorization:'Bearer '+(sessionStorage.getItem('auth')||'')},signal:AbortSignal.timeout(13000)});
+  const session=sessionStorage.getItem('sentry-session');
+  if(!session)throw Error('401');
+  const res=await fetch('/api/'+span+'?scope='+scope+'&dest='+dest+(selected?'&country='+selected:'')+(masked?'':'&reveal=1'),{headers:{Authorization:'Bearer '+session},redirect:'error',signal:AbortSignal.timeout(13000)});
   if(!res.ok)throw Error(String(res.status));
   const d=await res.json();if(request!==id)return;
+  if(d.masked!==masked)throw Error('Unexpected privacy mode');
   data=d;
   status(d.online&&d.tcp,d.online&&d.tcp?'蜜罐在线':d.online||d.tcp?'部分离线':'蜜罐已停止');
   $('warn').hidden=!d.partial;set('warn','已达到统计上限，仅显示最近 60,000 条连接。');
   sync();summary();rank();trend();logTable();
  }catch(e){
   if(request!==id)return;
+  if(e.message==='401'){
+   sessionStorage.removeItem('sentry-session');
+   masked=true;resetMask();clearIdentities();
+  }
   status(false,'刷新失败');$('warn').hidden=false;
   set('warn',e.message==='401'?'请双击 HoneyPot.cmd 重新打开看板。':'未能更新数据，请检查 SSH 隧道。页面保留上次成功读取的结果。');
   if(data){
@@ -259,7 +283,7 @@ $('modes').onclick=e=>{
  mode=e.target.dataset.mode;$('ranking').scrollTop=0;rank();
 };
 $('region').onchange=e=>select(e.target.value);$('clear').onclick=()=>select('');
-$('mask').onclick=()=>{masked=!masked;localStorage.setItem('hideIP',masked?'1':'0');$('search').value='';resetMask();rank();logTable()};
+$('mask').onclick=()=>{masked=!masked;resetMask();clearIdentities();update()};
 $('help').onclick=()=>show('统计说明',$('docs').content.cloneNode(true));$('dismiss').onclick=()=>$('dialog').close();
 $('refresh').onclick=()=>{bucket=null;update()};$('pause').onclick=()=>togglePause();
 $('search').oninput=$('type').onchange=()=>{page=0;logTable()};
@@ -271,4 +295,12 @@ window.addEventListener('scroll',()=>{
  links[0].classList.toggle('active',!bottom);links[1].classList.toggle('active',bottom);
 },{passive:true});
 function tick(){if(!document.hidden&&!paused&&!$('dialog').open)update()}
-resetMask();update();setInterval(tick,15000);document.addEventListener('visibilitychange',tick);
+async function start(){
+ resetMask();
+ try{await openSession()}catch{
+  status(false,'启动失败');$('warn').hidden=false;
+  set('warn','请检查 SSH 隧道，并双击 HoneyPot.cmd 重新打开看板。');return;
+ }
+ await update();setInterval(tick,15000);document.addEventListener('visibilitychange',tick);
+}
+start();

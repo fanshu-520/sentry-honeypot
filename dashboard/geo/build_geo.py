@@ -1,4 +1,4 @@
-"""Build the dashboard's offline DB-IP Country Lite index. See SOURCES.md."""
+"""Build the dashboard's offline DB-IP Country Lite index. See THIRD_PARTY_NOTICES.md."""
 import argparse
 import gzip
 import hashlib

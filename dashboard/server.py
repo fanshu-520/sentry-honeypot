@@ -1,4 +1,4 @@
-import threading, re, json, time, secrets, subprocess, ipaddress
+import threading, re, json, time, secrets, subprocess, ipaddress, hmac, stat
 from collections import Counter, deque
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -32,11 +32,68 @@ def locate(addr):
     if country == 'CN':
         return country, '中国 · 省份未知', None, None, None, None
     return country, label, lat, lon, None, None
-token = (base/'web.token').read_text().strip()
-assert len(token)==64
+
+def read_token(path):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or (os.name == 'posix' and info.st_mode & 0o037):
+        raise PermissionError('Expected a private, regular web.token file (0640)')
+    key = path.read_text(encoding='ascii').rstrip('\r\n')
+    if not re.fullmatch('[0-9a-f]{64}', key):
+        raise ValueError('Invalid web.token')
+    return key
+
+
+class Access:
+    """Only the SSH launcher uses the long-lived credential."""
+    def __init__(self, key):
+        self.key = key
+        self.tickets = {}
+        self.sessions = {}
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def _issue(pool, now, lifetime):
+        for old in list(pool):
+            if pool[old] <= now:
+                del pool[old]
+        if len(pool) >= 64:
+            del pool[next(iter(pool))]
+        value = secrets.token_hex(32)
+        pool[value] = now + lifetime
+        return value
+
+    def launch(self, key):
+        if not secrets.compare_digest(key, self.key):
+            return None
+        with self.lock:
+            return self._issue(self.tickets, time.monotonic(), 60)
+
+    def redeem(self, ticket):
+        with self.lock:
+            now = time.monotonic()
+            if self.tickets.pop(ticket, 0) <= now:
+                return None
+            return self._issue(self.sessions, now, 8 * 3600)
+
+    def authorized(self, key):
+        with self.lock:
+            return (secrets.compare_digest(key, self.key)
+                    or self.sessions.get(key, 0) > time.monotonic())
+
+
+alias_key = secrets.token_bytes(32)
+
+
+def alias(kind, value):
+    if not value:
+        return ''
+    digest = hmac.digest(alias_key, (kind + '\0' + value).encode(), 'sha256')
+    return kind + '-' + digest.hex()[:12]
+
+
 folder = Path('/var/log/ssh-sentry')
 log = folder/'events.log'
-incoming = re.compile(r'Connection from ([\da-fA-F.:]+) port (\d+) on \S+ port 22 ')
+incoming = re.compile(r'Connection from ([\da-fA-F.:]+) port (\d+) on \S+ port 22(?: |$)')
 invalid = re.compile(r'Invalid user (.*?) from ([\da-fA-F.:]+) port (\d+)$')
 end = re.compile(r'(?:Connection closed by|Disconnected from) (?:invalid user |authenticating user |user )?(.*?) ([\da-fA-F.:]+) port (\d+) \[preauth\]$')
 events = deque(maxlen=60000)
@@ -48,12 +105,12 @@ def consume(line):
         ts,msg = line.decode('utf8','replace').rstrip().split(' ',1)
         ts=int(ts)
     except ValueError: return
-    if ts < now-86400: return
+    if ts < now-86400 or ts > now+5: return
     if msg.startswith('TCP '):
         try:
             _,ip,src,dest=msg.split()
             src,dest=int(src),int(dest)
-            if dest not in (23,3389,6379) or ipaddress.ip_address(ip).is_loopback:return
+            if not 0 < src <= 65535 or dest not in (23,3389,6379) or ipaddress.ip_address(ip).is_loopback:return
         except ValueError:return
         if len(events)==events.maxlen:lastdrop=events[0][0]
         events.append([ts,ip,src,'',dest])
@@ -62,7 +119,7 @@ def consume(line):
     if match:
         addr,port=match.groups()
         try:
-            if ipaddress.ip_address(addr).is_loopback: return
+            if not 0 < int(port) <= 65535 or ipaddress.ip_address(addr).is_loopback: return
         except ValueError: return
         if len(events)==events.maxlen: lastdrop=events[0][0]
         event=[ts,addr,int(port),'',22]
@@ -95,7 +152,7 @@ def ingest():
             offset+=len(line)
         f.seek(max(0,offset-64))
         stamp=f.read(min(64,offset))
-def snapshot(span, country, destfilter, scope):
+def snapshot(span, country, destfilter, scope, *, reveal=False):
     ingest()
     step,count={3600:(120,30),21600:(600,36),86400:(1800,48)}[span]
     start=now-span
@@ -138,13 +195,21 @@ def snapshot(span, country, destfilter, scope):
         hist[min(count-1,(ts-start)//step)][int(bool(user))]+=1
     up=subprocess.run(['/usr/bin/systemctl','is-active','--quiet','ssh-sentry.service'],timeout=3).returncode==0
     tcp=subprocess.run(['/usr/bin/systemctl','is-active','--quiet','sentry-tcp.service'],timeout=3).returncode==0
-    return dict(now=now,online=up,tcp=tcp,ports=ports,dest=destfilter,scope=scope,start=start,step=step,hist=hist,rows=rows,total=sum(ips.values()),sources=len(ips),attempts=attempts,accounts=len(users),ips=ips.most_common(10),names=users.most_common(10),partial=lastdrop>=start,
+    top_ips, top_names = ips.most_common(10), users.most_common(10)
+    if not reveal:
+        for row in rows:
+            row[1], row[3] = alias('ip', row[1]), alias('user', row[3])
+        top_ips = [(alias('ip', key), n) for key,n in top_ips]
+        top_names = [(alias('user', key), n) for key,n in top_names]
+    return dict(now=now,online=up,tcp=tcp,ports=ports,dest=destfilter,scope=scope,start=start,step=step,hist=hist,rows=rows,total=sum(ips.values()),sources=len(ips),attempts=attempts,accounts=len(users),ips=top_ips,names=top_names,masked=not reveal,partial=lastdrop>=start,
         points=sorted(places.values(),key=lambda p:-p['count']),country=country,version=geo.VERSION+' / '+china.VERSION)
 static={'/':('index.html','text/html'),'/ui.js':('ui.js','text/javascript'),'/ui.css':('ui.css','text/css'),
         '/map.js':('map.js','text/javascript'),'/map.css':('map.css','text/css'),'/world.json':('world.json','application/json')}
 files={k:(m,(assets/f).read_bytes()) for k,(f,m) in static.items()}
 lock=threading.Lock()
 class Handler(BaseHTTPRequestHandler):
+    server_version = 'Sentry'
+    sys_version = ''
     def log_message(self,*args): pass
     def reply(self,code,kind,body):
         self.send_response(code)
@@ -155,18 +220,44 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Cross-Origin-Resource-Policy','same-origin')
+        self.send_header('Cross-Origin-Opener-Policy','same-origin')
         self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.send_header('Referrer-Policy','no-referrer')
         self.end_headers()
         self.wfile.write(body)
+    def valid_host(self):
+        port = str(self.server.server_port)
+        return self.headers.get_all('Host', []) in (['127.0.0.1:'+port], ['localhost:'+port])
+
+    def credential(self):
+        headers = self.headers.get_all('Authorization', [])
+        if len(headers) == 1 and re.fullmatch(r'Bearer [0-9a-f]{64}', headers[0]):
+            return headers[0][7:]
+        return ''
+
+    def do_POST(self):
+        if not self.valid_host():
+            return self.reply(403,'text/plain',b'Forbidden')
+        access = self.server.access
+        if self.path == '/api/launch':
+            result = access.launch(self.credential())
+        elif self.path == '/api/session':
+            result = access.redeem(self.credential())
+        else:
+            return self.reply(404,'text/plain',b'Not found')
+        if not result:
+            return self.reply(401,'application/json',b'{}')
+        return self.reply(200,'application/json',json.dumps({'value': result}).encode())
+
     def do_GET(self):
-        if self.headers.get('Host') not in ('127.0.0.1:'+str(port),'localhost:'+str(port)):
+        if not self.valid_host():
             return self.reply(403,'text/plain',b'Forbidden')
         if self.path in files:
             return self.reply(200,*files[self.path])
         path,_,query=self.path.partition('?')
         if path in ('/api/3600','/api/21600','/api/86400','/api/detail'):
-            if not secrets.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+token).encode()):
+            if not self.server.access.authorized(self.credential()):
                 return self.reply(401,'application/json',b'{}')
             if path == '/api/detail':
                 if len(query)>192:
@@ -191,10 +282,11 @@ class Handler(BaseHTTPRequestHandler):
             params=parse_qs(query)
             dest=params.get('dest',['0'])[0]
             scope=params.get('scope',['all'])[0]
-            if dest not in ('0','22','23','3389','6379') or scope not in ('cn','all'):
+            reveal=params.get('reveal',['0'])
+            if dest not in ('0','22','23','3389','6379') or scope not in ('cn','all') or reveal not in (['0'],['1']):
                 return self.reply(400,'text/plain',b'Bad filter')
             with lock:
-                result=json.dumps(snapshot(int(path[5:]),country,int(dest),scope)).encode()
+                result=json.dumps(snapshot(int(path[5:]),country,int(dest),scope,reveal=reveal==['1'])).encode()
             return self.reply(200,'application/json',result)
         return self.reply(404,'text/plain',b'Not found')
 class Server(ThreadingHTTPServer):
@@ -207,11 +299,21 @@ class Server(ThreadingHTTPServer):
         if not isinstance(sys.exception(),(BrokenPipeError,ConnectionResetError)):
             super().handle_error(request,client_address)
 now=int(time.time())
-for n in range(7,0,-1):
-    old=folder/('events.log.'+str(n))
-    if old.exists() and old.stat().st_mtime>=now-86400:
-        with old.open('rb') as f:
-            for line in f: consume(line)
-ingest()
-port=int(os.environ.get('SENTRY_PORT','18660'))
-Server(('127.0.0.1',port),Handler).serve_forever()
+
+
+def main():
+    access = Access(read_token(base/'web.token'))
+    for n in range(7,0,-1):
+        old=folder/('events.log.'+str(n))
+        if old.exists() and old.stat().st_mtime>=now-86400:
+            with old.open('rb') as f:
+                for line in f: consume(line)
+    ingest()
+    port=int(os.environ.get('SENTRY_PORT','18660'))
+    with Server(('127.0.0.1',port),Handler) as server:
+        server.access = access
+        server.serve_forever()
+
+
+if __name__ == '__main__':
+    main()

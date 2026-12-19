@@ -1,0 +1,37 @@
+name: Pre-release checks
+on:
+  push:
+    branches: [review/public-ready]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      ASTRO_TELEMETRY_DISABLED: "1"
+      NPM_CONFIG_FUND: "false"
+      NPM_CONFIG_AUDIT: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check deployment templates without installing services
+        run: |
+          bash -n deploy/install.sh
+          bash -n deploy/ssh/run
+          node --check dashboard/map.js
+          node --check dashboard/ui.js
+          python3 -m compileall -q dashboard deploy tests
+      - name: Validate Windows launcher syntax
+        shell: pwsh
+        run: |
+          $astErrors = $null
+          $tokens = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path tools/HoneyPot.ps1).Path, [ref]$tokens, [ref]$astErrors)
+          if ($astErrors.Count) { throw "Invalid launcher syntax" }
+      - name: Exercise offline data and access policies
+        run: |
+          python3 -IB -m unittest discover -s tests -v
+          python3 -OB -m unittest discover -s tests -v

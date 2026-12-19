@@ -21,9 +21,9 @@ if($token -cnotmatch '^[0-9a-f]{64}$' -or $tunnel.HasExited){throw 'SSH tunnel f
 
 $url='http://127.0.0.1:18660/'
 $headers=@{Authorization=('Bearer '+$token)}
-$result=Invoke-RestMethod -UseBasicParsing -Uri ($url+'api/86400') -Headers $headers -TimeoutSec 12
-if($null -eq $result.total){throw 'No statistics received.'}
 if($Mode -eq 'Check'){
+    $result=Invoke-RestMethod -UseBasicParsing -Uri ($url+'api/86400') -Headers $headers -TimeoutSec 12 -MaximumRedirection 0
+    if($null -eq $result.total){throw 'No statistics received.'}
     Write-Output ('SSH tunnel OK. Online={0}, connections={1}, login attempts={2}' -f $result.online,$result.total,$result.attempts)
     foreach($path in @('','ui.css','ui.js')){
         $response=Invoke-WebRequest -UseBasicParsing -Uri ($url+$path) -TimeoutSec 10
@@ -31,7 +31,12 @@ if($Mode -eq 'Check'){
     }
     return
 }
-Start-Process -FilePath ($url+'#'+$token)
+$launch=Invoke-RestMethod -UseBasicParsing -Method Post -Uri ($url+'api/launch') -Headers $headers -TimeoutSec 12 -MaximumRedirection 0
+$headers.Clear()
+$token=$null
+if($launch.value -cnotmatch '^[0-9a-f]{64}$'){throw 'No launch ticket received.'}
+Start-Process -FilePath ($url+'#open='+$launch.value)
+$launch=$null
 Write-Host 'SSH dashboard open. Keep this window running. Press Enter to disconnect.'
 while(!$tunnel.HasExited){
     if([Console]::KeyAvailable -and [Console]::ReadKey($true).Key -eq 'Enter'){break}

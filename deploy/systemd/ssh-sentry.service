@@ -9,6 +9,7 @@ ExecStart=/opt/ssh-sentry/run
 Restart=on-failure
 RestartSec=5
 Environment=TZ=UTC
+UMask=0027
 PrivateTmp=yes
 ProtectHome=yes
 PrivateDevices=yes
@@ -16,6 +17,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/log/ssh-sentry
 InaccessiblePaths=-/etc/shadow -/etc/gshadow -/etc/ssh/ssh_host_ed25519_key -/etc/ssh/ssh_host_rsa_key -/etc/ssh/ssh_host_ecdsa_key
+InaccessiblePaths=/opt/ssh-sentry/web.token
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 ProtectKernelModules=yes
